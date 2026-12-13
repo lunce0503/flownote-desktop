@@ -1,3 +1,5 @@
+import { selectNoteView } from './note-view-smoke.mjs';
+import { clickWorkspaceAction } from './workspace-action-smoke.mjs';
 import assert from 'node:assert/strict';
 
 // Keep the same three real CDP inputs and their connection order. Android WebView
@@ -45,7 +47,7 @@ export async function verifyNoteEditing(page, token, { androidWebView = false } 
   };
   const create = async () => {
     const previous = page.url();
-    await page.getByRole('button', { name: '새 노트', exact: true }).first().click();
+    await clickWorkspaceAction(page, '새 노트');
     await page.waitForURL(url => /\/blog\/[a-z0-9-]+$/.test(url.pathname) && url.href !== previous);
     ids.push(page.url().split('/').at(-1));
     const editor = page.getByRole('textbox', { name: '노트 편집', exact: true });
@@ -112,7 +114,7 @@ export async function verifyNoteEditing(page, token, { androidWebView = false } 
     await editor.press('Tab'); await editor.pressSequentially('a'); await editor.press('ArrowRight'); await editor.press('ArrowRight');
     await editor.pressSequentially('b'); await editor.press('ArrowRight'); await editor.pressSequentially(' $');
     await inlineMath('\\frac{a}{b}');
-    await page.getByRole('button', { name: '편집 도구', exact: true }).click();
+    await selectNoteView(page, '편집 도구');
     await page.getByRole('button', { name: '수식 추가', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '수식 편집', exact: true });
     await dialog.getByLabel('LaTeX 수식', { exact: true }).fill('\\sq');
@@ -124,16 +126,16 @@ export async function verifyNoteEditing(page, token, { androidWebView = false } 
     await page.reload(); await editor.locator('[data-type="block-math"]').waitFor();
     assert.equal(await editor.locator('[data-type="block-math"]').getAttribute('data-latex'), 'x = 1\ny = 2');
     assert.deepEqual(await editor.locator('[data-type="inline-math"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-latex'))), ['x^2', '\\frac{a}{b}', '\\sqrt{4}']);
-    await page.getByRole('button', { name: '편집 도구', exact: true }).click();
-    await page.getByRole('button', { name: '원문', exact: true }).click();
+    await selectNoteView(page, '편집 도구');
+    await selectNoteView(page, '원문');
     const source = page.getByLabel('Markdown 본문', { exact: true });
     assert.match(await source.inputValue(), /\$\$\nx = 1\ny = 2\n\$\$/);
     assert((await source.inputValue()).includes('Pair: $\\frac{a}{b}$ $\\sqrt{4}$ tail'));
-    await page.getByRole('button', { name: '미리보기', exact: true }).click();
+    await selectNoteView(page, '미리보기');
     await page.getByTestId('markdown-preview').locator('.katex-display').waitFor();
     assert.equal(await page.getByTestId('markdown-preview').locator('.katex').count(), 4);
     assert.equal(await page.getByTestId('markdown-preview').locator('.katex-error').count(), 0);
-    await page.getByRole('button', { name: '편집', exact: true }).click();
+    await selectNoteView(page, '실시간 편집');
     await create(); assert.notEqual(ids[0], ids[1]);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     console.log('PASS native notes: both prompt-free creation actions, middle editing/selection replacement, Home/End/Delete/Backspace/Enter, undo/redo, CDP Korean composition, compact tools, $/multiline $$, suggestions/Tab caret, accessible math dialog, save/source/preview/reload');

@@ -1,3 +1,4 @@
+import { clickWorkspaceAction } from './workspace-action-smoke.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sendKoreanComposition } from './note-web-smoke.mjs';
@@ -51,7 +52,7 @@ async function browserFileSelection(page, { name, mimeType, bytes, trigger }) {
 }
 
 async function exportCurrent(page, captureDownload, name, mime, expected) {
-  await page.getByLabel('노트 세부 설정').click();
+  await page.getByRole('button', { name: '노트 세부 설정', exact: true }).click();
   const button = page.getByRole('button', { name: '파일 내보내기', exact: true });
   await button.waitFor();
   const result = await captureDownload({ page, name, mime, expected, trigger: () => button.click() });
@@ -75,7 +76,7 @@ export async function verifyCodeNotes(initialPage, token, {
   const rustOriginal = 'fn main() {\r\n    let value = "원본";\r\n}\r\n';
   try {
     await page.goto(`${web}/blog`);
-    await page.getByRole('button', { name: '새 코드 파일', exact: true }).click();
+    await clickWorkspaceAction(page, '새 코드 파일');
     const dialog = page.getByRole('dialog', { name: '새 코드 파일', exact: true }); await dialog.waitFor();
     await dialog.getByLabel('파일 언어').selectOption('python');
     await dialog.getByLabel('파일 이름').fill(pythonName);
@@ -108,7 +109,7 @@ export async function verifyCodeNotes(initialPage, token, {
     await page.goto(`${web}/blog`); const importPrevious = page.url();
     const rustBytes = utf16le(rustOriginal);
     await selectImport({ page, name: rustName, mimeType: 'text/plain', bytes: rustBytes,
-      trigger: () => page.getByRole('button', { name: '코드 파일 가져오기', exact: true }).click(),
+      trigger: () => clickWorkspaceAction(page, '코드 파일 가져오기'),
     });
     await page.waitForURL(url => /\/blog\/[a-z0-9-]+$/.test(url.pathname) && url.href !== importPrevious);
     const rustId = page.url().split('/').at(-1); ids.push(rustId);
@@ -117,7 +118,11 @@ export async function verifyCodeNotes(initialPage, token, {
     assert.equal(await page.getByLabel('노트 제목').inputValue(), rustName);
     await waitForStored(rustId, token, note => note.content?.text === rustOriginal
       && note.content.language === 'rust' && note.content.encoding === 'utf-16le', 'UTF-16 Rust import');
+    const options = page.getByLabel('코드 편집 도구 더보기', { exact: true });
+    const compactOptions = await options.isVisible();
+    if (compactOptions) await options.click();
     await page.getByLabel('코드 언어').selectOption('typescript');
+    if (compactOptions) await options.click();
     await waitForStored(rustId, token, note => note.content?.text === rustOriginal
       && note.content.language === 'typescript' && note.content.encoding === 'utf-16le', 'language highlight change');
     assert.equal(await page.getByLabel('노트 제목').inputValue(), rustName, 'Language highlighting must not rename the file');

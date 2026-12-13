@@ -1,3 +1,4 @@
+import { selectNoteView } from './note-view-smoke.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 const web='https://flownote-react-staging.vercel.app',api='https://flownote-api-staging.up.railway.app';
@@ -39,7 +40,7 @@ export async function verifyNoteImages(page,token){
   try{
     await request('/api/notes','POST',{id,title:'Synthetic native image',content:{format:'markdown',version:1,markdown:original},revision:1,client_id:randomUUID()});created=true;
     await page.goto(web+'/blog/'+id);const editor=page.getByRole('textbox',{name:'노트 편집',exact:true});await editor.waitFor();assert((await editor.textContent()).includes('Preserve after'));
-    await page.getByRole('button',{name:'편집 도구',exact:true}).click();await editor.press('ControlOrMeta+End');await editor.press('Enter');
+    await selectNoteView(page, '편집 도구');await editor.press('ControlOrMeta+End');await editor.press('Enter');
     await page.getByLabel('노트 이미지 파일',{exact:true}).setInputFiles({name:'native [image].png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await ready(1);
     await appendCaret();await transfer('paste');await ready(2);
     const ack=page.waitForResponse(r=>{if(r.request().method()!=='POST'||!r.url().endsWith('/api/notes'))return false;const b=r.request().postDataJSON();return b?.id===id&&(b.content?.markdown?.match(/data:image\/png;base64,/g)||[]).length===3;});
@@ -47,8 +48,8 @@ export async function verifyNoteImages(page,token){
     const stored=(await request('/api/notes/'+id)).content.markdown;assert.equal((stored.match(/data:image\/png;base64,/g)||[]).length,3);assert(stored.includes(src)&&stored.includes('Synthetic native image before')&&stored.includes('Preserve after'));
     await page.getByLabel('노트 이미지 파일',{exact:true}).setInputFiles({name:'unsafe.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg onload="alert(1)"/>')});await page.getByRole('alert').filter({hasText:'PNG, JPEG, WebP, GIF'}).waitFor();assert.equal((await request('/api/notes/'+id)).content.markdown,stored);
     await page.reload();await ready(3);assert((await editor.textContent()).includes('Preserve after'));
-    await page.getByRole('button',{name:'미리보기',exact:true}).click();const preview=page.getByTestId('markdown-preview');await preview.waitFor();await page.waitForFunction(()=>{const nodes=[...document.querySelectorAll('[data-testid="markdown-preview"] img')];return nodes.length===3&&nodes.every(n=>n.complete&&n.naturalWidth===1);});assert.equal(await preview.locator('img').count(),3);
-    await page.getByRole('button',{name:'편집',exact:true}).click();await page.getByRole('button',{name:'편집 도구',exact:true}).click();await page.getByRole('button',{name:'원문',exact:true}).click();assert.equal(await page.getByLabel('Markdown 본문',{exact:true}).inputValue(),stored);
+    await selectNoteView(page, '미리보기');const preview=page.getByTestId('markdown-preview');await preview.waitFor();await page.waitForFunction(()=>{const nodes=[...document.querySelectorAll('[data-testid="markdown-preview"] img')];return nodes.length===3&&nodes.every(n=>n.complete&&n.naturalWidth===1);});assert.equal(await preview.locator('img').count(),3);
+    await selectNoteView(page, '실시간 편집');await selectNoteView(page, '편집 도구');await selectNoteView(page, '원문');assert.equal(await page.getByLabel('Markdown 본문',{exact:true}).inputValue(),stored);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     console.log('PASS native note images: file-input/CDP, File clipboard/drop, actual decode, server ACK and Markdown, unsafe SVG rejection, preview/source/reload and original text preservation');
   }finally{if(created)await request('/api/notes/'+id,'DELETE');await page.goto(prior);}

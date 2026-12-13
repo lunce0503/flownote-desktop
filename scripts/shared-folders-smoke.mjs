@@ -1,3 +1,4 @@
+import { clickWorkspaceAction } from './workspace-action-smoke.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 const web='https://flownote-react-staging.vercel.app',api='https://flownote-api-staging.up.railway.app',base='/api/canvas/workspace-folders';
@@ -8,7 +9,7 @@ export async function verifySharedFolders(page,token){
  try{
   await request('/api/notes','POST',{id,title:name+' note',content:{format:'markdown',version:1,markdown:'Preserve shared native note'},revision:1,client_id:randomUUID()});
   await request('/api/canvas/documents','POST',{id,title:name+' canvas'});
-  await page.goto(web+'/canvas');await page.getByRole('button',{name:'새 폴더',exact:true}).click();await page.getByLabel('폴더 이름',{exact:true}).fill(name);await page.getByLabel('폴더 카테고리',{exact:true}).fill('Native course');
+  await page.goto(web+'/canvas');await clickWorkspaceAction(page, '새 폴더');await page.getByLabel('폴더 이름',{exact:true}).fill(name);await page.getByLabel('폴더 카테고리',{exact:true}).fill('Native course');
   const created=page.waitForResponse(r=>r.url().endsWith(base)&&r.request().method()==='POST');await page.getByRole('button',{name:'폴더 만들기',exact:true}).click();const response=await created;assert(response.ok());folder=await response.json();
   const toggle=page.getByRole('button',{name:'탐색기 토글',exact:true});if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();await page.getByRole('button',{name:'모든 파일',exact:true}).click();
   await page.getByLabel(name+' note 이동',{exact:true}).selectOption('shared:'+folder.id);await until(async()=>(await request(base+'/'+folder.id)).note_ids.includes(id),'Native note membership');
