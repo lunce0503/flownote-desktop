@@ -15,10 +15,10 @@ export async function verifyReader(page,{touch=false,classicScrollbar=false}={})
   await dialog.getByLabel('책 제목').fill(title);await dialog.getByRole('button',{name:'책장에 추가',exact:true}).click();
   await page.getByRole('button',{name:'책 읽기',exact:true}).click();
   const numbers=()=>page.getByTestId('library-pdf-page').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-page')));
-  const tools=async()=>{const toggle=page.getByRole('button',{name:'읽기 도구 표시',exact:true});if(await toggle.isVisible())await toggle.click();};
   await until(async()=>JSON.stringify(await numbers())==='["1"]','First native reader page');
   const geometry=await page.evaluate(()=>{const root=document.documentElement,reader=document.querySelector('.book-reader'),view=document.querySelector('[data-testid="library-reader-viewport"]'),pdf=document.querySelector('[data-testid="library-pdf-page"]'),r=reader.getBoundingClientRect(),p=pdf.getBoundingClientRect(),style=getComputedStyle(view);return {x:r.x,y:r.y,width:r.width,height:r.height,vw:innerWidth,vh:innerHeight,pdfWidth:p.width,pdfRect:{x:p.x,y:p.y,width:p.width,height:p.height},viewport:{clientWidth:view.clientWidth,offsetWidth:view.offsetWidth,scrollWidth:view.scrollWidth,scrollbarWidth:view.offsetWidth-view.clientWidth,paddingLeft:style.paddingLeft,paddingRight:style.paddingRight},visual:{width:visualViewport?.width,height:visualViewport?.height},installed:root.dataset.installedApp,desktop:root.dataset.desktopApp,navigation:root.dataset.appNavigation};});console.log('Native reader geometry '+JSON.stringify(geometry));
-  assert(geometry.x<=2&&geometry.y<=2&&geometry.width>=geometry.vw-2&&geometry.height>=geometry.vh-2,'Native reader must initially fill the window: '+JSON.stringify(geometry));
+  assert(geometry.y>0&&geometry.width>0&&geometry.y+geometry.height<=geometry.vh+2,'Native reader must fit below the workspace tabs: '+JSON.stringify(geometry));
+  await page.getByRole('tab',{name:title,exact:true}).waitFor();
   // Native Windows classic scrollbars occupy layout width. Compare against the
   // actual content box, preserving exact fit rather than enlarging a tolerance.
   if(classicScrollbar)assert(geometry.viewport.scrollbarWidth>0,'Classic scrollbar regression must run with a real gutter');
@@ -30,14 +30,14 @@ export async function verifyReader(page,{touch=false,classicScrollbar=false}={})
   await viewport.focus();await page.keyboard.press('Shift+Space');await until(async()=>JSON.stringify(await numbers())==='["1"]','Native Space paging');
   if(touch){
     const cdp=await page.context().newCDPSession(page),b=await viewport.boundingBox();assert(b);
-    const x=b.x+b.width*.75,y=b.y+200;
+    const x=b.x+b.width*.25,y=b.y+200;
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});await new Promise(resolve=>setTimeout(resolve,50));
-    for(let i=1;i<=6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-b.width*.5*i/6,y:y+3}]});
+    for(let i=1;i<=6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+b.width*.5*i/6,y:y+3}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();
     await until(async()=>JSON.stringify(await numbers())==='["2"]','Native touch paging');await viewport.focus();await page.keyboard.press('Shift+Space');await until(async()=>JSON.stringify(await numbers())==='["1"]','Native touch return');
   }
-  await tools();await page.getByRole('button',{name:'두 쪽 보기',exact:true}).click();await until(async()=>JSON.stringify(await numbers())==='["1","2"]','Native two-page rendering');
-  await tools();const text=page.locator('[data-testid="library-pdf-text"][data-page="2"]');
+  await page.getByRole('button',{name:'두 쪽 보기',exact:true}).click();await until(async()=>JSON.stringify(await numbers())==='["1","2"]','Native two-page rendering');
+  const text=page.locator('[data-testid="library-pdf-text"][data-page="2"]');
   const box=await text.evaluate(layer=>{const node=Array.from(layer.querySelectorAll('span')).find(n=>n.textContent?.includes('derivative'))?.firstChild;if(!node)throw Error('Native PDF glyphs missing');const index=node.textContent.indexOf('derivative'),range=document.createRange();range.setStart(node,index);range.setEnd(node,index+10);const r=range.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height};});
   await page.mouse.move(box.x+.3,box.y+box.h/2);await page.mouse.down();await page.mouse.move(box.x+box.w-.3,box.y+box.h/2,{steps:12});await page.mouse.up();
   assert.equal(await page.evaluate(()=>getSelection()?.toString().trim()),'derivative');
@@ -65,9 +65,9 @@ export async function verifyReader(page,{touch=false,classicScrollbar=false}={})
   await checkStoredMemo();
   const storeWord=dictionary.getByRole('button',{name:'단어 보관',exact:true});await storeWord.click();await until(()=>storeWord.isEnabled(),'Native repeated word save finished');
   await words.locator('article p').filter({hasText:memo}).waitFor();await checkStoredMemo();
-  await page.reload();await page.getByRole('button',{name:title+' 표지 보기',exact:true}).click();await page.getByRole('button',{name:'책 읽기',exact:true}).click();await tools();await page.getByRole('button',{name:'읽기 메뉴',exact:true}).click();await page.getByRole('menuitem',{name:'사전·단어장'}).click();await page.getByRole('region',{name:'저장한 단어장'}).getByText('Synthetic native reader memo',{exact:true}).waitFor();assert((await page.getByRole('region',{name:'저장한 단어장'}).textContent()).includes('2쪽'));
+  await page.reload();await page.getByRole('tab',{name:title,exact:true}).waitFor();await page.getByRole('button',{name:'읽기 메뉴',exact:true}).click();await page.getByRole('menuitem',{name:'사전·단어장'}).click();await page.getByRole('region',{name:'저장한 단어장'}).getByText('Synthetic native reader memo',{exact:true}).waitFor();assert((await page.getByRole('region',{name:'저장한 단어장'}).textContent()).includes('2쪽'));
   await page.getByRole('dialog',{name:'사전과 단어장'}).getByRole('button',{name:'대화상자 닫기',exact:true}).click();
-  await page.getByRole('button',{name:'읽기 메뉴',exact:true}).click();await page.getByRole('menuitem',{name:'표지로 돌아가기'}).click();
+  await page.getByRole('button',{name:'책장으로 돌아가기',exact:true}).click();
   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'책장에서 삭제',exact:true}).click();
   console.log('PASS native reader: wheel/Space, two-page PDF glyph drag, non-overlapping controls, explicit dictionary suspension, manual memo save/reload and page-two vocabulary');
   await page.goto(prior);
