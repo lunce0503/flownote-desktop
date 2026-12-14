@@ -58,13 +58,22 @@ for (const executablePath of executables) {
     await page.waitForURL(`${web}/**`);
     return page;
   };
-  try {
-    let page = await launch();
+  const login = async page => {
     await page.context().clearCookies();
     await page.goto(`${web}/login`);
-    await page.getByLabel('이메일').fill(email); await page.getByLabel('비밀번호', { exact: true }).fill(password);
+    await page.evaluate(() => {
+      localStorage.removeItem('flownote_auth_user');
+      localStorage.removeItem('flownote_auth_token');
+    });
+    await page.goto(`${web}/login`);
+    await page.getByLabel('이메일').fill(email);
+    await page.getByLabel('비밀번호', { exact: true }).fill(password);
     await page.getByRole('button', { name: '계속하기', exact: true }).click();
     await page.getByRole('navigation', { name: '앱 기능' }).waitFor();
+  };
+  try {
+    let page = await launch();
+    await login(page);
     await page.evaluate(() => localStorage.setItem('flownote-shared-web-release-probe', 'preserved'));
     await app.close(); app = undefined;
     page = await launch();
@@ -125,6 +134,7 @@ for (const executablePath of executables) {
       return launch();
     } });
     page = result.page;
+    await login(page);
     }
     if (selected.includes('notes')) {
       try { await verifyNoteEditing(page, token); } catch (error) { failed('note editing', error); }
