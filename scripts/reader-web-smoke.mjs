@@ -67,12 +67,22 @@ export async function verifyReader(page,{touch=false,classicScrollbar=false}={})
   await words.locator('article p').filter({hasText:memo}).waitFor();await checkStoredMemo();
   await page.reload();await page.getByRole('tab',{name:title,exact:true}).waitFor();await page.getByRole('button',{name:'읽기 메뉴',exact:true}).click();await page.getByRole('menuitem',{name:'사전·단어장'}).click();await page.getByRole('region',{name:'저장한 단어장'}).getByText('Synthetic native reader memo',{exact:true}).waitFor();assert((await page.getByRole('region',{name:'저장한 단어장'}).textContent()).includes('2쪽'));
   await page.getByRole('dialog',{name:'사전과 단어장'}).getByRole('button',{name:'대화상자 닫기',exact:true}).click();
+  await page.getByRole('button', { name: '다음 페이지', exact: true }).click();
+  await until(async () => JSON.stringify(await numbers()) === '["3"]', 'Last native reader page before navigating');
   await page.getByRole('button',{name:'작업 공간으로',exact:true}).click();
   await page.waitForURL('**/canvas');
   await page.getByRole('heading',{name:'작업 공간',exact:true}).waitFor();
+  await page.getByRole('main', { name: '노트와 캔버스 파일 목록' }).waitFor();
+  await page.getByRole('dialog', { name: '책 펼쳐 보기' }).waitFor({ state: 'hidden' });
+  const pdfTab = page.getByRole('tab', { name: title, exact: true });
+  await pdfTab.waitFor();
+  assert.equal(await pdfTab.count(), 1, 'One native PDF tab remains in the workspace');
+  assert.equal(await pdfTab.getAttribute('aria-selected'), 'false');
+  await pdfTab.click();
+  await until(async () => JSON.stringify(await numbers()) === '["3"]', 'Native PDF tab resumes on page three');
   await page.goto('https://flownote-react-staging.vercel.app/library');
   await page.getByRole('button',{name:title+' 표지 보기',exact:true}).click();
   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'책장에서 삭제',exact:true}).click();
-  console.log('PASS native reader: wheel/Space, two-page PDF glyph drag, non-overlapping controls, explicit dictionary suspension, manual memo save/reload and page-two vocabulary');
+  console.log('PASS native reader: wheel/Space, two-page PDF glyph drag, non-overlapping controls, explicit dictionary suspension, manual memo save/reload, page-two vocabulary and workspace tab resume');
   await page.goto(prior);
 }
